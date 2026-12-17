@@ -11,7 +11,8 @@
     name: '', theme: 'yellow', birth: '',
     items: DEFAULT_ITEMS.map((x) => ({ ...x })),
     events: [{ name: '돌잔치', date: '', time: '', place: '' }],
-    photos: {}
+    photos: {},
+    quiz: []
   });
   const S = { step: 'loading', token: qs('t'), pin: '', hasPin: false, created: false, party: blank(), who: '', printN: 0, busy: false, msg: '', seq: 0 };
   const P = () => S.party;
@@ -176,6 +177,7 @@ ${p.events.length < 3 ? '<button type="button" class="btn2 btn-dash" id="add">+ 
     $('#prev').addEventListener('click', () => go('items'));
     $('#save').addEventListener('click', save);
   }
+  const payload = () => { const p = P(); return { name: p.name.trim(), theme: p.theme, birth: p.birth, items: p.items, events: p.events, photos: p.photos, quiz: p.quiz || [] }; };
   async function save() {
     const p = P();
     if (S.busy) return;
@@ -183,8 +185,7 @@ ${p.events.length < 3 ? '<button type="button" class="btn2 btn-dash" id="add">+ 
     if (p.events.some((e) => !e.name.trim())) return say('모임 이름을 적어 주세요.');
     S.busy = true;
     say('저장하고 있어요');
-    const body = { name: p.name.trim(), theme: p.theme, birth: p.birth, items: p.items, events: p.events, photos: p.photos };
-    const r = S.created ? await BDApi.update(S.token, S.pin, body) : await BDApi.create(body);
+    const r = S.created ? await BDApi.update(S.token, S.pin, payload()) : await BDApi.create(payload());
     S.busy = false;
     if (r.error) return say(BDApi.message(r.error));
     p.events = r.events;
@@ -297,9 +298,15 @@ ${p.events.map((ev, i) => `
 <p class="small" id="pin-note" style="color:var(--text)">${S.hasPin ? '비밀번호가 정해져 있어요. 수정 링크로 들어올 때 물어봐요.' : '비밀번호를 정해야 수정 링크가 잠겨요.'}</p>
 <div class="btn-row"><button type="button" class="btn-s" id="send-me">나에게 보내기</button><button type="button" class="btn-s" id="copy-edit">링크 복사</button></div>
 </div>
+<div class="card line">
+<div class="row-between"><p style="margin:0;font-size:16px;font-weight:600">${esc(nameI(p.name))} 퀴즈</p><p class="small">${(p.quiz || []).length ? (p.quiz.length + '문제 준비됐어요') : '아직 안 만들었어요'}</p></div>
+<p class="small">퀴즈를 만들면 손님 첫 화면에 퀴즈 메뉴가 생겨요.</p>
+<button type="button" class="btn-s" id="quiz">${(p.quiz || []).length ? '퀴즈 고치기' : '퀴즈 만들기'}</button>
+</div>
 <p class="status" id="status" role="status">${esc(S.msg)}</p>
 <div class="grow stack" style="gap:10px">
-<a class="btn" href="${esc(guestUrl(p.events[0].code))}">손님 화면 미리 보기</a>
+<button type="button" class="btn" id="results">결과 보기 (투표 · 퀴즈 · 메세지)</button>
+<a class="btn2" href="${esc(guestUrl(p.events[0].code))}">손님 화면 미리 보기</a>
 <button type="button" class="btn2" id="fix">내용 고치기</button>
 </div>`;
   }
@@ -341,6 +348,196 @@ ${p.events.map((ev, i) => `
       }
     });
     $('#fix').addEventListener('click', () => go('maker'));
+    $('#quiz').addEventListener('click', () => { p.quiz = p.quiz || []; go('quiz'); });
+    $('#results').addEventListener('click', openResults);
+  }
+
+  // ---------- 퀴즈 만들기 ----------
+  // 자주 쓰는 질문 모음. 보기는 누구에게나 같은 것만 미리 넣어 두고, 나머지는 엄마가 채워요.
+  function quizBank() {
+    const ni = nameI(P().name);
+    return [
+      [ni + '가 태어난 요일은?', ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일']],
+      [ni + '의 태명은?', []],
+      [ni + '가 태어난 시간은?', []],
+      ['태어났을 때 몸무게는?', []],
+      ['태어났을 때 키는?', []],
+      [ni + ' 지금 몸무게는?', []],
+      ['이가 몇 개 났을까요?', []],
+      [ni + '의 혈액형은?', ['A형', 'B형', 'O형', 'AB형']],
+      [ni + '는 누구를 더 닮았을까요?', ['엄마', '아빠', '반반']],
+      [ni + '가 처음 간 여행지는?', []],
+      [ni + '는 몇 시에 첫 낮잠을 잘까요?', []],
+      [ni + '는 밤에 몇 시에 잘까요?', []],
+      [ni + '가 가장 좋아하는 음식은?', []],
+      [ni + '가 가장 좋아하는 장난감은?', []],
+      [ni + '가 처음 한 말은?', ['엄마', '아빠', '맘마', '까까']],
+      [ni + '가 처음 뒤집은 때는?', []],
+      [ni + '의 특기는?', []]
+    ];
+  }
+  const MAX_Q = 10;
+  const MAX_OPT = 8;
+  function viewQuiz() {
+    const p = P();
+    const used = p.quiz.map((q) => q.q);
+    const bank = quizBank().filter((b) => !used.includes(b[0]));
+    const full = p.quiz.length >= MAX_Q;
+    const open = S.bankOpen || !p.quiz.length;
+    return `
+<div class="stack"><p class="eyebrow">퀴즈 만들기 · 엄마만 보는 화면</p><h1>${esc(nameI(p.name))} 퀴즈</h1>
+<p class="sub">질문을 고르고, 보기를 채운 뒤, 정답 앞의 동그라미를 눌러 주세요. 모두 객관식이에요.</p></div>
+${p.quiz.map((q, i) => `
+<div class="q-card" data-i="${i}">
+<div class="row-between" style="min-height:24px">
+<p style="margin:0;font-size:12px;letter-spacing:1px;color:var(--text)">문제 ${i + 1}</p>
+<button type="button" class="btn-s rm" style="min-height:32px">이 문제 빼기</button>
+</div>
+<input class="field white qq" type="text" maxlength="30" aria-label="문제 ${i + 1}" placeholder="문제를 적어 주세요" value="${esc(q.q)}" style="min-height:44px;font-size:15px;font-weight:600;padding:0 12px">
+${q.options.map((o, k) => `<div class="q-opt"><input type="radio" name="ans${i}" value="${k}" ${q.answer === k ? 'checked' : ''} aria-label="보기 ${k + 1}을 정답으로"><input class="field white qo" data-k="${k}" type="text" maxlength="16" aria-label="보기 ${k + 1}" placeholder="보기 ${k + 1}" value="${esc(o)}">${q.options.length > 2 ? `<button type="button" class="icon-btn od" data-k="${k}" aria-label="보기 ${k + 1} 지우기"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>` : ''}</div>`).join('')}
+${q.options.length < MAX_OPT ? '<button type="button" class="btn-s oa" style="align-self:flex-start;padding:0 14px">+ 보기 추가</button>' : ''}
+<input class="field white qn" type="text" maxlength="40" aria-label="정답 뒤에 보여 줄 한마디" placeholder="정답 뒤에 보여 줄 한마디 (안 써도 돼요)" value="${esc(q.note || '')}" style="min-height:44px;font-size:14px;padding:0 12px">
+</div>`).join('')}
+${full ? `<p class="small">문제는 ${MAX_Q}개까지 넣을 수 있어요.</p>` : `
+<div class="dash-box" style="gap:10px">
+<button type="button" class="row-between" id="bank-toggle" aria-expanded="${open}" style="width:100%;min-height:44px;padding:0;border:0;background:transparent;font-size:15px;font-weight:600;text-align:left"><span>+ 질문 고르기</span><span class="small">${open ? '접기' : '펼치기'}</span></button>
+${open ? `<div class="bank">${bank.map((b) => `<button type="button" class="bank-q" data-q="${esc(b[0])}">${esc(b[0])}</button>`).join('')}</div>
+<button type="button" class="btn-s" id="add">+ 내가 직접 문제 쓰기</button>` : ''}
+</div>`}
+<p class="status" id="status" role="status">${esc(S.msg)}</p>
+<div class="grow stack" style="gap:10px">
+<button type="button" class="btn" id="save-quiz">퀴즈 저장하기</button>
+<button type="button" class="btn2" id="back">저장 안 하고 돌아가기</button>
+</div>`;
+  }
+  function bindQuiz() {
+    const p = P();
+    app.querySelectorAll('.q-card').forEach((card) => {
+      const i = +card.dataset.i;
+      const q = p.quiz[i];
+      card.querySelector('.qq').addEventListener('input', (e) => { q.q = e.target.value; });
+      card.querySelector('.qn').addEventListener('input', (e) => { q.note = e.target.value; });
+      card.querySelectorAll('.qo').forEach((inp) => inp.addEventListener('input', () => { q.options[+inp.dataset.k] = inp.value; }));
+      card.querySelectorAll('input[type=radio]').forEach((r) => r.addEventListener('change', () => { q.answer = +r.value; }));
+      card.querySelectorAll('.od').forEach((b) => b.addEventListener('click', () => {
+        const k = +b.dataset.k;
+        q.options.splice(k, 1);
+        q.answer = q.answer === k ? -1 : q.answer > k ? q.answer - 1 : q.answer;
+        S.msg = '';
+        render();
+      }));
+      const oa = card.querySelector('.oa');
+      if (oa) oa.addEventListener('click', () => { q.options.push(''); S.msg = ''; S.focus = [i, q.options.length - 1]; render(); });
+      card.querySelector('.rm').addEventListener('click', () => { p.quiz.splice(i, 1); S.msg = ''; render(); });
+    });
+    const addQ = (text, options) => {
+      const opts = options.length ? options.slice() : ['', '', '', ''];
+      p.quiz.push({ q: text, options: opts, answer: -1, note: '' });
+      S.msg = '';
+      S.focus = text ? (options.length ? null : [p.quiz.length - 1, 0]) : [p.quiz.length - 1, -1];
+      render();
+    };
+    const tg = $('#bank-toggle');
+    if (tg) tg.addEventListener('click', () => { S.bankOpen = !(S.bankOpen || !p.quiz.length); if (!p.quiz.length) S.bankOpen = true; render(); });
+    app.querySelectorAll('.bank-q').forEach((b) => b.addEventListener('click', () => {
+      const hit = quizBank().find((x) => x[0] === b.dataset.q);
+      S.bankOpen = true;
+      addQ(hit[0], hit[1]);
+    }));
+    const add = $('#add');
+    if (add) add.addEventListener('click', () => addQ('', []));
+    if (S.focus) {
+      const card = app.querySelector('.q-card[data-i="' + S.focus[0] + '"]');
+      const el = card && (S.focus[1] < 0 ? card.querySelector('.qq') : card.querySelector('.qo[data-k="' + S.focus[1] + '"]'));
+      S.focus = null;
+      if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); }
+    }
+    $('#back').addEventListener('click', async () => {
+      const r = await BDApi.load(S.token, S.pin);
+      if (!r.error) p.quiz = r.party.quiz || [];
+      S.bankOpen = false;
+      go('done');
+    });
+    $('#save-quiz').addEventListener('click', async () => {
+      if (S.busy) return;
+      for (let i = 0; i < p.quiz.length; i++) {
+        const q = p.quiz[i];
+        const n = i + 1;
+        if (!q.q.trim()) return say('문제 ' + n + ': 문제를 적어 주세요.');
+        if (q.options.some((o) => !o.trim())) return say('문제 ' + n + ': 빈 보기가 있어요. 채우거나 지워 주세요.');
+        if (!(q.answer >= 0)) return say('문제 ' + n + ': 정답 앞의 동그라미를 눌러 주세요.');
+      }
+      S.busy = true;
+      say('저장하고 있어요');
+      const r = await BDApi.update(S.token, S.pin, payload());
+      S.busy = false;
+      if (r.error) return say(BDApi.message(r.error));
+      p.events = r.events;
+      S.bankOpen = false;
+      go('done', p.quiz.length ? '퀴즈 ' + p.quiz.length + '문제를 저장했어요. 손님 첫 화면에 퀴즈 메뉴가 생겼어요.' : '퀴즈를 비웠어요. 손님 화면에서 퀴즈 메뉴가 사라져요.');
+    });
+  }
+
+  // ---------- 결과 보기 ----------
+  async function openResults() {
+    say('불러오고 있어요');
+    const r = await BDApi.results(S.token, S.pin);
+    if (r.error) return say(BDApi.message(r.error));
+    S.res = r;
+    S.resTab = Math.min(S.resTab || 0, r.events.length - 1);
+    S.grab = S.grab || {};
+    S.winner = S.winner || {};
+    go('results');
+  }
+  function viewResults() {
+    const p = P();
+    const ni = nameI(p.name);
+    const ev = S.res.events[S.resTab];
+    const items = p.items.filter((x) => x.on);
+    const count = (id) => ev.votes.filter((v) => v.item === id).length;
+    const max = Math.max(1, ...items.map((x) => count(x.id)));
+    const grab = S.grab[ev.code] || '';
+    const right = ev.votes.filter((v) => v.item === grab);
+    const win = S.winner[ev.code] || '';
+    return `
+<div class="stack"><p class="eyebrow">결과 보기 · 엄마만 보는 화면</p><h1><span class="hl">오늘의 결과</span></h1></div>
+${S.res.events.length > 1 ? `<div class="tabs">${S.res.events.map((e, i) => `<button type="button" class="tab" data-i="${i}" aria-pressed="${i === S.resTab}">${esc(e.name)}</button>`).join('')}</div>` : ''}
+<p class="sec">돌잡이 투표 · ${ev.votes.length}명</p>
+<p class="small">${esc(ni)}가 잡은 물건을 누르면 맞힌 분이 나와요.</p>
+<div class="stack" style="gap:2px">${items.map((x) => `
+<button type="button" class="bar-row" data-id="${esc(x.id)}" aria-pressed="${grab === x.id}"><span>${esc(x.label)}</span><span class="bar"><i style="width:${Math.round(count(x.id) / max * 100)}%"></i></span><span style="text-align:right">${count(x.id)}명</span></button>`).join('')}</div>
+${grab ? `<div class="dash-box">
+<p style="margin:0;font-size:14px;font-weight:600">맞힌 분 ${right.length}명</p>
+<p class="sub">${right.length ? esc(right.map((v) => v.name).join(', ')) : '아쉽게도 맞힌 분이 없어요.'}</p>
+${right.length ? `<button type="button" class="btn-s" id="draw">${win ? '다시 추첨하기' : '추첨하기'}</button>` : ''}
+</div>` : ''}
+${win ? `<div class="winner"><p class="eyebrow">WINNER</p><p class="big">${esc(win)}</p><p class="sub" style="margin-top:6px">축하해요</p></div>` : ''}
+<p class="sec">퀴즈 순위 · ${ev.scores.length}명</p>
+${ev.scores.length ? `<div>${ev.scores.map((s, i) => `<div class="rank"><span class="no">${i + 1}</span><span>${esc(s.name)}</span><span class="sc">${s.score} / ${s.total}</span></div>`).join('')}</div>` : '<p class="small">아직 점수를 올린 분이 없어요.</p>'}
+<p class="sec">축하 메세지 · ${S.res.messages.length}개</p>
+${S.res.messages.length ? S.res.messages.map((m) => `<div class="note-card"><div class="row-between"><p style="margin:0;font-weight:600">${esc(m.sender)}</p><p class="small">${esc(m.event)} · ${esc(m.at)}</p></div><p style="margin:0;white-space:pre-wrap">${esc(m.body)}</p></div>`).join('') : '<p class="small">아직 메세지가 없어요.</p>'}
+<p class="status" id="status" role="status">${esc(S.msg)}</p>
+<div class="grow stack" style="gap:10px;padding-top:10px">
+<button type="button" class="btn" id="reload">새로 고침</button>
+<button type="button" class="btn2" id="back">돌아가기</button>
+</div>`;
+  }
+  function bindResults() {
+    const ev = S.res.events[S.resTab];
+    app.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => { S.resTab = +b.dataset.i; render(); }));
+    app.querySelectorAll('.bar-row').forEach((b) => b.addEventListener('click', () => {
+      S.grab[ev.code] = S.grab[ev.code] === b.dataset.id ? '' : b.dataset.id;
+      S.winner[ev.code] = '';
+      render();
+    }));
+    const draw = $('#draw');
+    if (draw) draw.addEventListener('click', () => {
+      const right = ev.votes.filter((v) => v.item === S.grab[ev.code]);
+      S.winner[ev.code] = right[Math.floor(Math.random() * right.length)].name;
+      render();
+    });
+    $('#reload').addEventListener('click', openResults);
+    $('#back').addEventListener('click', () => go('done'));
   }
 
   // ---------- 수정 링크로 들어올 때 ----------
@@ -372,12 +569,13 @@ ${p.events.map((ev, i) => `
     S.pin = pin;
     S.party = Object.assign(blank(), r.party);
     S.party.photos = r.party.photos || {};
+    S.party.quiz = r.party.quiz || [];
     S.created = true;
     if (pin) store.set(sessionStorage, 'bd_pin_' + S.token, pin);
     go('done');
   }
 
-  const VIEWS = { maker: [viewMaker, bindMaker], items: [viewItems, bindItems], info: [viewInfo, bindInfo], letter: [viewLetter, bindLetter], done: [viewDone, bindDone], gate: [viewGate, bindGate] };
+  const VIEWS = { maker: [viewMaker, bindMaker], items: [viewItems, bindItems], info: [viewInfo, bindInfo], letter: [viewLetter, bindLetter], done: [viewDone, bindDone], gate: [viewGate, bindGate], quiz: [viewQuiz, bindQuiz], results: [viewResults, bindResults] };
   function render() {
     const v = VIEWS[S.step];
     if (!v) return;

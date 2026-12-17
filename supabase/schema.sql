@@ -41,6 +41,32 @@ create table if not exists public.bd_votes (
   primary key (event_id, voter_id)
 );
 
+alter table public.bd_parties add column if not exists quiz jsonb not null default '[]'::jsonb;
+
+create table if not exists public.bd_quiz_scores (
+  event_id uuid not null references public.bd_events(id) on delete cascade,
+  voter_id text not null,
+  voter_name text not null,
+  score int not null,
+  total int not null,
+  created_at timestamptz not null default now(),
+  primary key (event_id, voter_id)
+);
+
+create table if not exists public.bd_messages (
+  id uuid primary key default gen_random_uuid(),
+  party_id uuid not null references public.bd_parties(id) on delete cascade,
+  event_id uuid references public.bd_events(id) on delete set null,
+  voter_id text not null,
+  sender text not null,
+  body text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists bd_messages_party on public.bd_messages(party_id);
+
+alter table public.bd_quiz_scores enable row level security;
+alter table public.bd_messages enable row level security;
+revoke all on public.bd_quiz_scores, public.bd_messages from anon, authenticated;
 alter table public.bd_parties enable row level security;
 alter table public.bd_events enable row level security;
 alter table public.bd_votes enable row level security;
@@ -58,6 +84,7 @@ begin
   if jsonb_typeof(p->'items') <> 'array' or jsonb_array_length(p->'items') not between 1 and 12 then return false; end if;
   if jsonb_typeof(p->'events') <> 'array' or jsonb_array_length(p->'events') not between 1 and 3 then return false; end if;
   if p ? 'photos' and jsonb_typeof(p->'photos') <> 'object' then return false; end if;
+  if p ? 'quiz' and (jsonb_typeof(p->'quiz') <> 'array' or jsonb_array_length(p->'quiz') > 10) then return false; end if;
   return true;
 end $$;
 
@@ -119,8 +146,8 @@ declare v_id uuid; v_token text;
 begin
   if not public.bd_check(p) then return jsonb_build_object('error', 'invalid'); end if;
   v_token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
-  insert into public.bd_parties(edit_token, name, theme, birth, items, photos)
-  values (v_token, p->>'name', p->>'theme', (p->>'birth')::date, p->'items', coalesce(p->'photos', '{}'::jsonb))
+  insert into public.bd_parties(edit_token, name, theme, birth, items, photos, quiz)
+  values (v_token, p->>'name', p->>'theme', (p->>'birth')::date, p->'items', coalesce(p->'photos', '{}'::jsonb), coalesce(p->'quiz', '[]'::jsonb))
   returning id into v_id;
   perform public.bd_sync_events(v_id, p->'events');
   return jsonb_build_object('edit_token', v_token, 'events', public.bd_events_json(v_id));
@@ -153,7 +180,7 @@ begin
   select * into r from public.bd_parties where id = a.party_id;
   return jsonb_build_object('party', jsonb_build_object(
     'name', r.name, 'theme', r.theme, 'birth', to_char(r.birth, 'YYYY-MM-DD'),
-    'items', r.items, 'photos', r.photos, 'events', public.bd_events_json(r.id)));
+    'items', r.items, 'photos', r.photos, 'quiz', r.quiz, 'events', public.bd_events_json(r.id)));
 end $$;
 
 create or replace function public.bd_update(p_token text, p_pin text, p jsonb) returns jsonb
@@ -164,20 +191,21 @@ begin
   if a.err is not null then return jsonb_build_object('error', a.err); end if;
   if not public.bd_check(p) then return jsonb_build_object('error', 'invalid'); end if;
   update public.bd_parties set name = p->>'name', theme = p->>'theme', birth = (p->>'birth')::date,
-    items = p->'items', photos = coalesce(p->'photos', '{}'::jsonb), updated_at = now()
+    items = p->'items', photos = coalesce(p->'photos', '{}'::jsonb), quiz = coalesce(p->'quiz', '[]'::jsonb), updated_at = now()
   where id = a.party_id;
   perform public.bd_sync_events(a.party_id, p->'events');
   return jsonb_build_object('events', public.bd_events_json(a.party_id));
 end $$;
 
--- 손님 화면에 필요한 것만 내보내요 (수정 링크, 비밀번호, 얼굴 꾸미기 사진은 빼요)
+-- 손님 화면에 필요한 것만 내보내요 (수정 링크와 비밀번호는 빼요)
 create or replace function public.bd_guest(p_code text) returns jsonb
 language sql stable security definer set search_path = public, extensions as $$
   select coalesce((
     select jsonb_build_object(
       'name', pt.name, 'theme', pt.theme, 'birth', to_char(pt.birth, 'YYYY-MM-DD'),
       'items', coalesce((select jsonb_agg(i) from jsonb_array_elements(pt.items) i where coalesce((i->>'on')::boolean, false)), '[]'::jsonb),
-      'photos', jsonb_build_object('p1', pt.photos->'p1', 'p2', pt.photos->'p2', 'p3', pt.photos->'p3'),
+      'photos', jsonb_build_object('face', pt.photos->'face', 'p1', pt.photos->'p1', 'p2', pt.photos->'p2', 'p3', pt.photos->'p3'),
+      'quiz', pt.quiz,
       'event', jsonb_build_object('code', e.code, 'name', e.name, 'date', e.date, 'time', e.time, 'place', e.place))
     from public.bd_events e join public.bd_parties pt on pt.id = e.party_id
     where e.code = p_code),
@@ -207,7 +235,69 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
--- 밖에서는 아래 일곱 함수만 부를 수 있어요
+
+-- 퀴즈 점수 올리기: 채점은 여기서 해요. 한 사람이 한 번만 올릴 수 있어요
+create or replace function public.bd_quiz_submit(p_code text, p_voter_id text, p_voter_name text, p_answers jsonb) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare v_event uuid; v_quiz jsonb; v_score int := 0; v_total int; i int; r record;
+begin
+  select e.id, pt.quiz into v_event, v_quiz
+  from public.bd_events e join public.bd_parties pt on pt.id = e.party_id where e.code = p_code;
+  if v_event is null then return jsonb_build_object('error', 'notfound'); end if;
+  v_total := jsonb_array_length(v_quiz);
+  if v_total = 0 or jsonb_typeof(p_answers) <> 'array' or jsonb_array_length(p_answers) <> v_total
+     or char_length(coalesce(p_voter_id,'')) not between 8 and 64 or char_length(btrim(coalesce(p_voter_name,''))) not between 1 and 20 then
+    return jsonb_build_object('error', 'invalid');
+  end if;
+  select score, total into r from public.bd_quiz_scores where event_id = v_event and voter_id = p_voter_id;
+  if found then return jsonb_build_object('ok', true, 'score', r.score, 'total', r.total, 'already', true); end if;
+  if (select count(*) from public.bd_quiz_scores where event_id = v_event) >= 500 then return jsonb_build_object('error', 'invalid'); end if;
+  for i in 0 .. v_total - 1 loop
+    if (p_answers->>i) is not null and (p_answers->>i) = (v_quiz->i->>'answer') then v_score := v_score + 1; end if;
+  end loop;
+  insert into public.bd_quiz_scores(event_id, voter_id, voter_name, score, total) values (v_event, p_voter_id, btrim(p_voter_name), v_score, v_total);
+  return jsonb_build_object('ok', true, 'score', v_score, 'total', v_total);
+end $$;
+
+-- 축하 메세지 남기기: 한 사람이 5개까지, 돌잔치 하나에 500개까지
+create or replace function public.bd_message(p_code text, p_voter_id text, p_sender text, p_body text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare v_event uuid; v_party uuid;
+begin
+  select e.id, e.party_id into v_event, v_party from public.bd_events e where e.code = p_code;
+  if v_event is null then return jsonb_build_object('error', 'notfound'); end if;
+  if char_length(coalesce(p_voter_id,'')) not between 8 and 64 or char_length(btrim(coalesce(p_sender,''))) not between 1 and 20
+     or char_length(btrim(coalesce(p_body,''))) not between 1 and 300 then
+    return jsonb_build_object('error', 'invalid');
+  end if;
+  if (select count(*) from public.bd_messages where party_id = v_party and voter_id = p_voter_id) >= 5
+     or (select count(*) from public.bd_messages where party_id = v_party) >= 500 then
+    return jsonb_build_object('error', 'toomany');
+  end if;
+  insert into public.bd_messages(party_id, event_id, voter_id, sender, body) values (v_party, v_event, p_voter_id, btrim(p_sender), btrim(p_body));
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 엄마만 보는 결과: 모임별 투표와 퀴즈 순위, 축하 메세지
+create or replace function public.bd_results(p_token text, p_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare a record;
+begin
+  select * into a from public.bd_auth(p_token, p_pin);
+  if a.err is not null then return jsonb_build_object('error', a.err); end if;
+  return jsonb_build_object(
+    'events', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'code', e.code, 'name', e.name,
+        'votes', coalesce((select jsonb_agg(jsonb_build_object('name', v.voter_name, 'item', v.item_id) order by v.updated_at) from public.bd_votes v where v.event_id = e.id), '[]'::jsonb),
+        'scores', coalesce((select jsonb_agg(jsonb_build_object('name', q.voter_name, 'score', q.score, 'total', q.total) order by q.score desc, q.created_at) from public.bd_quiz_scores q where q.event_id = e.id), '[]'::jsonb)
+      ) order by e.pos) from public.bd_events e where e.party_id = a.party_id), '[]'::jsonb),
+    'messages', coalesce((
+      select jsonb_agg(jsonb_build_object('sender', m.sender, 'body', m.body, 'event', coalesce(e.name, ''), 'at', to_char(m.created_at at time zone 'Asia/Seoul', 'MM.DD HH24:MI')) order by m.created_at)
+      from public.bd_messages m left join public.bd_events e on e.id = m.event_id where m.party_id = a.party_id), '[]'::jsonb));
+end $$;
+
+-- 밖에서는 아래 열 함수만 부를 수 있어요
 revoke all on function public.bd_check(jsonb), public.bd_events_json(uuid), public.bd_sync_events(uuid, jsonb), public.bd_auth(text, text) from public, anon, authenticated;
-revoke all on function public.bd_create(jsonb), public.bd_status(text), public.bd_set_pin(text, text, text), public.bd_load(text, text), public.bd_update(text, text, jsonb), public.bd_guest(text), public.bd_vote(text, text, text, text) from public;
-grant execute on function public.bd_create(jsonb), public.bd_status(text), public.bd_set_pin(text, text, text), public.bd_load(text, text), public.bd_update(text, text, jsonb), public.bd_guest(text), public.bd_vote(text, text, text, text) to anon, authenticated;
+revoke all on function public.bd_create(jsonb), public.bd_status(text), public.bd_set_pin(text, text, text), public.bd_load(text, text), public.bd_update(text, text, jsonb), public.bd_guest(text), public.bd_vote(text, text, text, text), public.bd_quiz_submit(text, text, text, jsonb), public.bd_message(text, text, text, text), public.bd_results(text, text) from public;
+grant execute on function public.bd_create(jsonb), public.bd_status(text), public.bd_set_pin(text, text, text), public.bd_load(text, text), public.bd_update(text, text, jsonb), public.bd_guest(text), public.bd_vote(text, text, text, text), public.bd_quiz_submit(text, text, text, jsonb), public.bd_message(text, text, text, text), public.bd_results(text, text) to anon, authenticated;

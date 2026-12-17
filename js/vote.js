@@ -17,7 +17,7 @@
   if (!voter) { voter = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set('bd_voter', voter); }
   let saved = {};
   try { saved = JSON.parse(store.get('bd_vote_' + code)) || {}; } catch (e) {}
-  const S = { picked: saved.item && items.some((i) => i.id === saved.item) ? saved.item : '', voted: false, guest: saved.name || '', busy: false, msg: '' };
+  const S = { picked: saved.item && items.some((i) => i.id === saved.item) ? saved.item : '', voted: false, guest: saved.name || BD.local.get('bd_name'), busy: false, msg: '' };
   S.voted = !!S.picked;
   const label = (id) => (items.find((i) => i.id === id) || {}).label || '';
 
@@ -65,6 +65,7 @@ ${iconSVG(i.id)}
         S.busy = false;
         if (r.error) { S.msg = BDApi.message(r.error); return render(); }
         store.set('bd_vote_' + code, JSON.stringify({ item: S.picked, name: S.guest.trim() }));
+        store.set('bd_name', S.guest.trim());
         S.voted = true; S.msg = '';
         render();
       });

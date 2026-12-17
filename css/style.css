@@ -112,3 +112,34 @@ label.lbl{font-size:13px;color:var(--sub)}
 .pick .d{font-size:12px;color:var(--sub);display:block;margin-top:2px}
 .voted{margin-top:40px;padding:28px 20px;border-radius:16px;background:var(--tint);box-shadow:0 8px 20px rgba(0,0,0,.12);display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
 .voted .big{margin:0;font-size:24px;font-weight:600;line-height:1.35}
+/* 퀴즈 */
+.opt{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:54px;padding:0 16px;border:1px solid var(--border);border-radius:12px;background:var(--tint);font-size:16px;text-align:left}
+.opt[disabled]{cursor:default;color:var(--ink);opacity:1}
+.opt.ans{border:2px solid var(--strong);font-weight:600}
+.opt.mine{border:2px solid #B4B2AB;background:#FFFFFF}
+.tag{flex:none;padding:3px 8px;border-radius:999px;background:#FFFFFF;border:1px solid #B4B2AB;font-size:11px;font-weight:400;color:var(--sub)}
+.tag.ok{border-color:var(--strong);color:var(--text)}
+.q-card{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:16px;background:var(--tint);border:1px solid var(--border)}
+.q-opt{display:flex;align-items:center;gap:8px}
+.q-opt input[type=radio]{width:22px;height:22px;margin:0 2px;flex:none}
+.q-opt .field{min-height:44px;font-size:15px;padding:0 12px}
+/* 축하 메세지 */
+.ruled{width:100%;padding:0 14px;border:0;border-radius:4px;background:repeating-linear-gradient(#FBFAF6 0 25px,#E6E3DB 25px 26px);box-shadow:0 6px 12px rgba(0,0,0,.10);font-size:15px;line-height:26px;resize:none;display:block}
+.note-card{display:flex;flex-direction:column;gap:6px;padding:18px 16px;background:#FBFAF6;box-shadow:0 6px 12px rgba(0,0,0,.10);font-size:15px;line-height:1.7}
+/* 결과 보기 */
+.tabs{display:flex;gap:8px}
+.tab{flex:1;min-height:44px;border:1px solid var(--border);border-radius:12px;background:var(--tint);font-size:14px}
+.tab[aria-pressed=true]{border:2px solid var(--strong);font-weight:600}
+.sec{margin:8px 0 0;font-size:16px;font-weight:600}
+.bar-row{display:grid;grid-template-columns:76px 1fr 34px;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 10px;border:1px solid transparent;border-radius:12px;background:transparent;font-size:14px;text-align:left}
+.bar-row[aria-pressed=true]{border-color:var(--strong);background:var(--tint)}
+.bar{height:10px;border-radius:5px;background:#EFEDE8;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:5px;background:var(--strong)}
+.rank{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 4px;border-bottom:1px solid var(--border);font-size:15px}
+.rank .no{width:24px;font-size:12px;color:var(--text)}
+.rank .sc{margin-left:auto;font-weight:600}
+.winner{padding:18px 14px;border-radius:16px;background:var(--tint);box-shadow:0 8px 20px rgba(0,0,0,.12);text-align:center}
+.winner .big{margin:4px 0 0;font-size:26px;font-weight:600}
+.q-opt .icon-btn{width:40px;height:40px}
+.bank{display:flex;flex-direction:column;gap:6px}
+.bank-q{min-height:44px;padding:8px 12px;border:1px solid var(--border);border-radius:12px;background:var(--tint);font-size:14px;text-align:left}

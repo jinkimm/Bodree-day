@@ -14,6 +14,9 @@
   const pic = (src, alt) => (src ? `<img src="${esc(src)}" alt="${alt}">` : `<div class="ph" role="img" aria-label="${alt}"></div>`);
   const spark = (style, z) => `<svg class="spark" aria-hidden="true" viewBox="0 0 24 24" width="${z}" height="${z}" fill="none" stroke="#B4B2AB" stroke-width="1.2" stroke-linecap="round" style="${style}"><path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19"></path></svg>`;
   const ww = whenWhere(g.event);
+  const menu = [['vote', '돌잡이 맞히기', ni + '는 무엇을 잡을까요']];
+  if ((g.quiz || []).length) menu.push(['quiz', ni + ' 퀴즈', ni + '를 얼마나 알고 있나요']);
+  menu.push(['msg', '축하 메세지 남기기', '생일이 된 ' + ni + '에게 한마디']);
   app.style.gap = '18px';
   app.innerHTML = `
 <div class="row-between eyebrow"><span>${esc(top.year)}</span><span>FIRST BIRTHDAY</span><span>${esc(top.month)}</span></div>
@@ -28,12 +31,12 @@ ${spark('left:26px;top:70px', 26)}${spark('right:30px;top:38px', 18)}${spark('le
 <h1 style="font-size:28px">${esc(ni)}의 첫 번째 생일</h1>
 ${ww ? `<p style="margin:0;font-size:14px;color:var(--sub)">${esc(ww)}</p>` : ''}
 </div>
-<div class="menu">
-<a href="vote.html?c=${esc(encodeURIComponent(code))}">
-<span class="n">01</span>
-<span class="tx"><span class="t">돌잡이 맞히기</span><span class="d">${esc(ni)}는 무엇을 잡을까요</span></span>
+<div class="menu">${menu.map((m, i) => `
+<a href="${m[0]}.html?c=${esc(encodeURIComponent(code))}">
+<span class="n">0${i + 1}</span>
+<span class="tx"><span class="t">${esc(m[1])}</span><span class="d">${esc(m[2])}</span></span>
 <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
-</a>
+</a>`).join('')}
 </div>
 <p class="small center">맞히신 분 중 추첨으로 선물을 드려요</p>`;
   applyTheme(g.theme);

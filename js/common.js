@@ -209,5 +209,18 @@ ${hat}
     return out.join(' · ');
   }
 
-  window.BD = { THEMES, THEME_NAMES, SWATCH, DEFAULT_ITEMS, esc, $, qs, nameI, applyTheme, injectDefs, heroHTML, iconSVG, resizeImage, topLine, whenWhere };
+  // 손님 기기에 남겨 두는 것: 내 번호표와 이름
+  const local = {
+    get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+  function voterId() {
+    let v = local.get('bd_voter');
+    if (!v) { v = Math.random().toString(36).slice(2) + Date.now().toString(36); local.set('bd_voter', v); }
+    return v;
+  }
+  const backLink = (code) => `<a class="back" href="g.html?c=${esc(encodeURIComponent(code))}"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>처음으로</a>`;
+  const notFound = (msg) => `<div class="stack center" style="margin-top:36vh;gap:10px"><h1 style="font-size:22px">초대장을 찾지 못했어요</h1><p class="sub">${esc(msg)}</p></div>`;
+
+  window.BD = { local, voterId, backLink, notFound, THEMES, THEME_NAMES, SWATCH, DEFAULT_ITEMS, esc, $, qs, nameI, applyTheme, injectDefs, heroHTML, iconSVG, resizeImage, topLine, whenWhere };
 })();
