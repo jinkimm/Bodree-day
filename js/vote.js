@@ -38,7 +38,7 @@
 <div class="voted">
 <p class="eyebrow">VOTED</p>
 <p class="big">${esc(label(S.picked))}에 걸었어요</p>
-<p style="margin:0;font-size:14px;line-height:1.6;color:var(--sub)">돌잡이가 끝나면<br>맞히신 분 중에서 추첨해요.</p>
+<p style="margin:0;font-size:14px;line-height:1.6;color:var(--sub)">돌잡이 때 같이 지켜봐 주세요.</p>
 </div>
 <div class="grow stack" style="gap:10px">
 <a class="btn" href="${next[0]}.html?c=${esc(encodeURIComponent(code))}">${next[1]}</a>
@@ -53,7 +53,7 @@ ${iconSVG(i.id)}
 <span><span class="t">${esc(i.label)}</span><span class="d">${esc(i.meaning)}</span></span>
 </button>`).join('')}</div>
 <div class="stack">
-<label class="lbl" for="guest-name">내 이름 (추첨할 때 불러 드려요)</label>
+<label class="lbl" for="guest-name">내 이름</label>
 <input class="field" id="guest-name" type="text" maxlength="10" placeholder="예: 큰이모" value="${esc(S.guest)}" style="min-height:48px">
 </div>
 <p class="status" role="status">${esc(S.msg)}</p>
@@ -63,7 +63,7 @@ ${iconSVG(i.id)}
       $('#vote').addEventListener('click', async () => {
         if (S.busy) return;
         if (!S.picked) { S.msg = '물건을 하나 골라 주세요.'; return render(); }
-        if (!S.guest.trim()) { S.msg = '이름을 적어 주세요. 추첨할 때 불러 드려요.'; render(); $('#guest-name').focus(); return; }
+        if (!S.guest.trim()) { S.msg = '이름을 적어 주세요.'; render(); $('#guest-name').focus(); return; }
         S.busy = true;
         const r = await BDApi.vote(code, voter, S.guest.trim(), S.picked);
         S.busy = false;
