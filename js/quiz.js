@@ -29,7 +29,8 @@
 <p class="big">${S.done.score} / ${S.done.total}</p>
 <p style="margin:0;font-size:16px;font-weight:600">${esc(grade(S.done.score))}</p>
 <p style="margin:0;font-size:14px;line-height:1.6;color:var(--sub)">${esc(S.done.name)} 님 점수를 올렸어요.<br>순위는 돌잡이가 끝난 뒤 다 같이 발표해요.</p>
-</div>`;
+</div>
+<a class="btn grow" href="msg.html?c=${esc(encodeURIComponent(code))}">다음: 축하 메세지 남기기</a>`;
     } else if (S.i >= total) {
       const score = quiz.filter((q, k) => S.answers[k] === q.answer).length;
       app.innerHTML = head('끝') + `

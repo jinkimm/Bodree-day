@@ -19,6 +19,7 @@
   try { saved = JSON.parse(store.get('bd_vote_' + code)) || {}; } catch (e) {}
   const S = { picked: saved.item && items.some((i) => i.id === saved.item) ? saved.item : '', voted: false, guest: saved.name || BD.local.get('bd_name'), busy: false, msg: '' };
   S.voted = !!S.picked;
+  const next = (g.quiz || []).length ? ['quiz', '다음: ' + ni + ' 퀴즈 풀기'] : ['msg', '다음: 축하 메세지 남기기'];
   const label = (id) => (items.find((i) => i.id === id) || {}).label || '';
 
   function render() {
@@ -39,7 +40,10 @@
 <p class="big">${esc(label(S.picked))}에 걸었어요</p>
 <p style="margin:0;font-size:14px;line-height:1.6;color:var(--sub)">돌잡이가 끝나면<br>맞히신 분 중에서 추첨해요.</p>
 </div>
-<button type="button" class="btn2" id="again" style="min-height:48px">다시 고르기</button>`;
+<div class="grow stack" style="gap:10px">
+<a class="btn" href="${next[0]}.html?c=${esc(encodeURIComponent(code))}">${next[1]}</a>
+<button type="button" class="btn2" id="again" style="min-height:48px">다시 고르기</button>
+</div>`;
       $('#again').addEventListener('click', () => { S.voted = false; render(); });
     } else {
       app.innerHTML = head + `

@@ -15,14 +15,17 @@
 <div class="stack">
 <p style="margin:0;font-size:12px;letter-spacing:1px;color:var(--text)">축하 메세지 남기기</p>
 <h1><span class="hl">${esc(ni)}에게 한마디</span></h1>
-<p class="sub">스무 살 ${esc(ni)}가 열어볼 편지예요.</p>
+<p class="sub">엄마 아빠가 모아서 ${esc(ni)}에게 전해 줄게요.</p>
 </div>
 <div style="align-self:center">${heroHTML({ theme: g.theme, photo: (g.photos || {}).face, width: 150 })}</div>`;
     if (S.sent) {
       app.innerHTML = head + `
 <div class="note-card"><p style="margin:0;font-weight:600">${esc(S.sender)}</p><p style="margin:0;white-space:pre-wrap">${esc(S.body)}</p></div>
 <p style="margin:0;font-size:16px;font-weight:600;text-align:center">잘 받았어요. 고맙습니다.</p>
-<button type="button" class="btn2 grow" id="more">하나 더 쓰기</button>`;
+<div class="grow stack" style="gap:10px">
+<a class="btn" href="g.html?c=${esc(encodeURIComponent(code))}">처음으로</a>
+<button type="button" class="btn2" id="more">하나 더 쓰기</button>
+</div>`;
       $('#more').addEventListener('click', () => { S.sent = false; S.body = ''; S.msg = ''; render(); });
     } else {
       app.innerHTML = head + `

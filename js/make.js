@@ -613,6 +613,7 @@ ${win ? `<div class="winner"><p class="eyebrow">WINNER</p><p class="big">${esc(w
 ${tops.length ? `<div class="winner"><p class="eyebrow">${tops.length > 1 ? '공동 1등 ' + tops.length + '명' : '1등'}</p><p class="big">${esc(tops.map((t) => t.name).join(', '))}</p><p class="sub" style="margin-top:6px">${tops[0].score} / ${tops[0].total}</p></div>` : ''}
 ${ev.scores.length ? `<div>${ev.scores.map((s, i) => `<div class="rank"><span class="no">${i + 1}</span><span>${esc(s.name)}</span><span class="sc">${s.score} / ${s.total}</span></div>`).join('')}</div>` : '<p class="small">아직 점수를 올린 분이 없어요.</p>'}
 <p class="sec">축하 메세지 · ${S.res.messages.length}개</p>
+${S.res.messages.length ? '<div class="btn-row"><button type="button" class="btn-s" id="print">A4로 뽑기</button><button type="button" class="btn-s" id="image">이미지로 저장</button></div><p class="small">A4로 뽑기에서 "PDF로 저장"을 고르면 파일로도 남길 수 있어요.</p>' : ''}
 ${S.res.messages.length ? S.res.messages.map((m) => `<div class="note-card"><div class="row-between"><p style="margin:0;font-weight:600">${esc(m.sender)}</p><p class="small">${esc(m.event)} · ${esc(m.at)}</p></div><p style="margin:0;white-space:pre-wrap">${esc(m.body)}</p></div>`).join('') : '<p class="small">아직 메세지가 없어요.</p>'}
 <p class="status" id="status" role="status">${esc(S.msg)}</p>
 <div class="grow stack" style="gap:10px;padding-top:10px">
@@ -634,8 +635,101 @@ ${S.res.messages.length ? S.res.messages.map((m) => `<div class="note-card"><div
       S.winner[ev.code] = right[Math.floor(Math.random() * right.length)].name;
       render();
     });
+    const pr = $('#print');
+    if (pr) pr.addEventListener('click', printMessages);
+    const im = $('#image');
+    if (im) im.addEventListener('click', saveMessageImages);
     $('#reload').addEventListener('click', openResults);
     $('#back').addEventListener('click', () => go('done'));
+  }
+
+  // ---------- 축하 메세지 뽑기: A4 인쇄와 이미지 ----------
+  function printMessages() {
+    const p = P();
+    const old = document.getElementById('print-sheet');
+    if (old) old.remove();
+    const el = document.createElement('div');
+    el.id = 'print-sheet';
+    el.innerHTML = `<p class="p-eye">FIRST BIRTHDAY</p><h1>${esc(nameI(p.name))}에게 온 축하 메세지</h1>
+<div class="p-grid">${S.res.messages.map((m) => `<div class="p-card"><p class="p-from">${esc(m.sender)}</p><p class="p-body">${esc(m.body)}</p><p class="p-meta">${esc(m.event)} · ${esc(m.at)}</p></div>`).join('')}</div>
+<p class="p-foot">보드리데이</p>`;
+    document.body.appendChild(el);
+    window.print();
+  }
+  function wrapText(ctx, text, maxW) {
+    const lines = [];
+    String(text).split('\n').forEach((para) => {
+      let line = '';
+      para.split(' ').forEach((word) => {
+        const tryLine = line ? line + ' ' + word : word;
+        if (ctx.measureText(tryLine).width <= maxW) { line = tryLine; return; }
+        if (line) lines.push(line);
+        line = '';
+        for (const ch of word) {
+          if (ctx.measureText(line + ch).width > maxW) { lines.push(line); line = ch; } else line += ch;
+        }
+      });
+      lines.push(line);
+    });
+    return lines;
+  }
+  async function saveMessageImages() {
+    const p = P();
+    say('이미지를 만들고 있어요');
+    try { await Promise.all([document.fonts.load('600 40px MaruBuri'), document.fonts.load('400 30px MaruBuri')]); } catch (e) {}
+    const W = 1240, H = 1754, M = 90, GAP = 28, PAD = 34, LH = 48;
+    const font = (w, s) => w + ' ' + s + "px MaruBuri, 'Nanum Myeongjo', serif";
+    const hl = getComputedStyle(document.documentElement).getPropertyValue('--hl').trim() || '#FCEFB4';
+    const pages = [];
+    let cv, ctx, y;
+    const newPage = () => {
+      cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      ctx = cv.getContext('2d');
+      ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#8E8C86'; ctx.font = font(400, 22);
+      ctx.fillText('보드리데이', M, H - M + 24);
+      pages.push(cv);
+      y = M;
+    };
+    newPage();
+    ctx.fillStyle = '#66645F'; ctx.font = font(400, 22);
+    ctx.fillText('F I R S T   B I R T H D A Y', M, y); y += 50;
+    const title = nameI(p.name) + '에게 온 축하 메세지';
+    ctx.font = font(600, 56);
+    ctx.fillStyle = hl; ctx.fillRect(M - 4, y + 38, ctx.measureText(title).width + 8, 26);
+    ctx.fillStyle = '#2B2A28'; ctx.fillText(title, M, y); y += 110;
+    S.res.messages.forEach((m) => {
+      ctx.font = font(400, 30);
+      const lines = wrapText(ctx, m.body, W - M * 2 - PAD * 2);
+      const h = PAD + 44 + 14 + lines.length * LH + 12 + 30 + PAD;
+      if (y + h > H - M) { newPage(); }
+      ctx.fillStyle = '#FBFAF6'; ctx.fillRect(M, y, W - M * 2, h);
+      ctx.strokeStyle = '#E6E3DB'; ctx.lineWidth = 2; ctx.strokeRect(M + 1, y + 1, W - M * 2 - 2, h - 2);
+      let ty = y + PAD;
+      ctx.fillStyle = '#2B2A28'; ctx.font = font(600, 34); ctx.fillText(m.sender, M + PAD, ty); ty += 44 + 14;
+      ctx.font = font(400, 30);
+      lines.forEach((ln) => { ctx.fillText(ln, M + PAD, ty); ty += LH; });
+      ty += 12;
+      ctx.fillStyle = '#8E8C86'; ctx.font = font(400, 22); ctx.fillText(m.event + ' · ' + m.at, M + PAD, ty);
+      y += h + GAP;
+    });
+    const blobs = await Promise.all(pages.map((c) => new Promise((res) => c.toBlob(res, 'image/png'))));
+    const base = nameI(p.name) + ' 축하 메세지';
+    const files = blobs.map((b, i) => new File([b], base + (blobs.length > 1 ? ' ' + (i + 1) : '') + '.png', { type: 'image/png' }));
+    if (navigator.canShare && navigator.canShare({ files: files })) {
+      try { await navigator.share({ files: files, title: base }); say('이미지 ' + files.length + '장을 내보냈어요. "이미지 저장"을 고르면 사진첩에 들어가요.'); return; } catch (e) { if (e && e.name === 'AbortError') return say(''); }
+    }
+    for (let i = 0; i < files.length; i++) {
+      const a = document.createElement('a');
+      a.download = files[i].name;
+      a.href = URL.createObjectURL(files[i]);
+      a.click();
+      await new Promise((r) => setTimeout(r, 400));
+      URL.revokeObjectURL(a.href);
+    }
+    say('이미지 ' + files.length + '장을 저장했어요.');
   }
 
   // ---------- 수정 링크로 들어올 때 ----------
