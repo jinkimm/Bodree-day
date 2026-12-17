@@ -8,13 +8,14 @@
 ${heroHTML({ theme: 'yellow', baby: false, width: 230 })}
 <div class="stack center" style="gap:8px;margin-top:14px">
 <h1 style="font-size:30px"><span class="hl">보드리데이</span></h1>
-<p style="margin:0;font-size:15px;line-height:1.6;color:#44423E">돌잔치 날, 손님들이 QR로 들어와<br>돌잡이를 맞히고 축하해요</p>
+<p style="margin:0;font-size:15px;line-height:1.6;color:#44423E">돌잔치 날, 손님들이 QR로 들어와<br>돌잡이를 맞히고, 퀴즈를 풀고,<br>축하 메세지를 남겨요</p>
 </div>
 <div class="steps" style="margin-top:24px">
 <p class="small" style="margin-bottom:2px">세 가지만 채우면 끝나요</p>
 <div><span class="n">01</span><span class="t">주인공 꾸미기</span><span class="d">사진과 이름, 색 고르기</span></div>
 <div><span class="n">02</span><span class="t">돌잡이 물건 고르기</span><span class="d">우리 집 돌상에 맞게</span></div>
 <div><span class="n">03</span><span class="t">생일과 모임 정보</span><span class="d">시댁, 친정 따로도 돼요</span></div>
+<div><span class="n">+</span><span class="t">퀴즈 만들기</span><span class="d">다 만든 뒤에 원하면</span></div>
 </div>
 <div class="grow stack" style="gap:10px;padding-top:24px">
 <a class="btn" href="make.html">우리 아기 돌잔치 만들기</a>
