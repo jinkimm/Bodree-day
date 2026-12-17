@@ -595,6 +595,7 @@ ${open ? `<div class="bank">${bank.map((b) => `<button type="button" class="bank
     const grab = S.grab[ev.code] || '';
     const right = ev.votes.filter((v) => v.item === grab);
     const win = S.winner[ev.code] || '';
+    const tops = ev.scores.filter((x) => x.score === ev.scores[0].score);
     return `
 <div class="stack"><p class="eyebrow">결과 보기 · 엄마만 보는 화면</p><h1><span class="hl">오늘의 결과</span></h1></div>
 ${S.res.events.length > 1 ? `<div class="tabs">${S.res.events.map((e, i) => `<button type="button" class="tab" data-i="${i}" aria-pressed="${i === S.resTab}">${esc(e.name)}</button>`).join('')}</div>` : ''}
@@ -609,6 +610,7 @@ ${right.length ? `<button type="button" class="btn-s" id="draw">${win ? '다시 
 </div>` : ''}
 ${win ? `<div class="winner"><p class="eyebrow">WINNER</p><p class="big">${esc(win)}</p><p class="sub" style="margin-top:6px">축하해요</p></div>` : ''}
 <p class="sec">퀴즈 순위 · ${ev.scores.length}명</p>
+${tops.length ? `<div class="winner"><p class="eyebrow">${tops.length > 1 ? '공동 1등 ' + tops.length + '명' : '1등'}</p><p class="big">${esc(tops.map((t) => t.name).join(', '))}</p><p class="sub" style="margin-top:6px">${tops[0].score} / ${tops[0].total}</p></div>` : ''}
 ${ev.scores.length ? `<div>${ev.scores.map((s, i) => `<div class="rank"><span class="no">${i + 1}</span><span>${esc(s.name)}</span><span class="sc">${s.score} / ${s.total}</span></div>`).join('')}</div>` : '<p class="small">아직 점수를 올린 분이 없어요.</p>'}
 <p class="sec">축하 메세지 · ${S.res.messages.length}개</p>
 ${S.res.messages.length ? S.res.messages.map((m) => `<div class="note-card"><div class="row-between"><p style="margin:0;font-weight:600">${esc(m.sender)}</p><p class="small">${esc(m.event)} · ${esc(m.at)}</p></div><p style="margin:0;white-space:pre-wrap">${esc(m.body)}</p></div>`).join('') : '<p class="small">아직 메세지가 없어요.</p>'}
