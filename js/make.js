@@ -35,7 +35,8 @@
 아기 사진 올리기
 <input type="file" accept="image/*" data-slot="face">
 </label>
-<p class="small center" style="margin-top:-6px">아기 혼자, 얼굴이 크게 나온 사진이 가장 예뻐요</p>
+${S.faceSrc ? '<button type="button" class="btn-s" id="recrop" style="align-self:center;padding:0 16px">얼굴 다시 맞추기</button>' : ''}
+<p class="small center" style="margin-top:-6px">올린 뒤 얼굴만 크게 맞출 수 있어요</p>
 <div class="stack">
 <label class="lbl" for="baby-name">아기 이름</label>
 <input class="field" id="baby-name" type="text" maxlength="8" placeholder="예: 도원" value="${esc(p.name)}">
@@ -59,14 +60,109 @@
       const f = inp.files && inp.files[0];
       if (!f) return;
       try {
-        p.photos[inp.dataset.slot] = await resizeImage(f, inp.dataset.slot === 'face' ? 480 : 640);
+        if (inp.dataset.slot === 'face') {
+          S.faceSrc = await resizeImage(f, 1200);
+          S.crop = null;
+          return go('crop');
+        }
+        p.photos[inp.dataset.slot] = await resizeImage(f, 640);
         S.msg = '';
       } catch (e) { S.msg = '이 사진은 열 수 없어요. 다른 사진으로 해 주세요.'; }
       render();
     }));
+    const rc = $('#recrop');
+    if (rc) rc.addEventListener('click', () => go('crop'));
     $('#next').addEventListener('click', () => {
       if (!p.name.trim()) { say('아기 이름을 적어 주세요.'); $('#baby-name').focus(); return; }
       go('items');
+    });
+  }
+
+  // ---------- 얼굴 맞추기: 끌어서 옮기고, 두 손가락이나 막대로 키워요 ----------
+  const VW = 240;
+  const VH = 302;
+  function viewCrop() {
+    return `
+<div class="stack"><p class="eyebrow">STEP 1 / 3 · 얼굴 맞추기</p><h1>얼굴만 크게 맞춰 주세요</h1>
+<p class="sub">사진을 끌어서 옮기고, 아래 막대로 키워요. 달걀 모양 안에 얼굴이 꽉 차면 가장 예뻐요.</p></div>
+<div class="crop-box" id="crop-box" style="width:${VW}px;height:${VH}px"><img id="crop-img" src="${esc(S.faceSrc)}" alt="맞추는 중인 아기 사진" draggable="false"></div>
+<div class="stack">
+<label class="lbl" for="zoom">크기</label>
+<input id="zoom" type="range" min="1" max="5" step="0.01" value="1" style="width:100%;min-height:44px">
+</div>
+<div class="grow stack" style="gap:10px">
+<button type="button" class="btn" id="use">이대로 쓰기</button>
+<button type="button" class="btn2" id="cancel">돌아가기</button>
+</div>`;
+  }
+  function bindCrop() {
+    const box = $('#crop-box');
+    const img = $('#crop-img');
+    const zoom = $('#zoom');
+    let base = 1;
+    const c = S.crop || { z: 1, x: 0, y: 0, fresh: true };
+    S.crop = c;
+    const clamp = () => {
+      const w = img.naturalWidth * base * c.z;
+      const h = img.naturalHeight * base * c.z;
+      c.x = Math.min(0, Math.max(VW - w, c.x));
+      c.y = Math.min(0, Math.max(VH - h, c.y));
+      img.style.width = w + 'px';
+      img.style.height = h + 'px';
+      img.style.transform = 'translate(' + c.x + 'px,' + c.y + 'px)';
+    };
+    const setZoom = (z, cx, cy) => {
+      const nz = Math.min(5, Math.max(1, z));
+      const k = nz / c.z;
+      c.x = cx - (cx - c.x) * k;
+      c.y = cy - (cy - c.y) * k;
+      c.z = nz;
+      zoom.value = String(nz);
+      clamp();
+    };
+    const ready = () => {
+      base = Math.max(VW / img.naturalWidth, VH / img.naturalHeight);
+      if (c.fresh) {
+        c.fresh = false;
+        c.x = (VW - img.naturalWidth * base) / 2;
+        c.y = (VH - img.naturalHeight * base) / 2;
+      }
+      zoom.value = String(c.z);
+      clamp();
+    };
+    if (img.complete && img.naturalWidth) ready(); else img.addEventListener('load', ready);
+    zoom.addEventListener('input', () => setZoom(+zoom.value, VW / 2, VH / 2));
+    const pts = new Map();
+    let pinch = 0;
+    box.addEventListener('pointerdown', (e) => { box.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch = 0; });
+    box.addEventListener('pointermove', (e) => {
+      const prev = pts.get(e.pointerId);
+      if (!prev) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 1) {
+        c.x += e.clientX - prev.x;
+        c.y += e.clientY - prev.y;
+        clamp();
+      } else if (pts.size === 2) {
+        const [a, b] = Array.from(pts.values());
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        const r = box.getBoundingClientRect();
+        if (pinch) setZoom(c.z * d / pinch, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+        pinch = d;
+      }
+    });
+    const up = (e) => { pts.delete(e.pointerId); pinch = 0; };
+    box.addEventListener('pointerup', up);
+    box.addEventListener('pointercancel', up);
+    $('#cancel').addEventListener('click', () => go('maker'));
+    $('#use').addEventListener('click', () => {
+      const k = base * c.z;
+      const cv = document.createElement('canvas');
+      cv.width = 400;
+      cv.height = Math.round(400 * VH / VW);
+      cv.getContext('2d').drawImage(img, -c.x / k, -c.y / k, VW / k, VH / k, 0, 0, cv.width, cv.height);
+      P().photos.face = cv.toDataURL('image/jpeg', 0.85);
+      go('maker');
     });
   }
 
@@ -575,7 +671,7 @@ ${S.res.messages.length ? S.res.messages.map((m) => `<div class="note-card"><div
     go('done');
   }
 
-  const VIEWS = { maker: [viewMaker, bindMaker], items: [viewItems, bindItems], info: [viewInfo, bindInfo], letter: [viewLetter, bindLetter], done: [viewDone, bindDone], gate: [viewGate, bindGate], quiz: [viewQuiz, bindQuiz], results: [viewResults, bindResults] };
+  const VIEWS = { maker: [viewMaker, bindMaker], items: [viewItems, bindItems], info: [viewInfo, bindInfo], letter: [viewLetter, bindLetter], done: [viewDone, bindDone], gate: [viewGate, bindGate], quiz: [viewQuiz, bindQuiz], crop: [viewCrop, bindCrop], results: [viewResults, bindResults] };
   function render() {
     const v = VIEWS[S.step];
     if (!v) return;

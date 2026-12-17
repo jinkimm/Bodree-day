@@ -143,3 +143,6 @@ label.lbl{font-size:13px;color:var(--sub)}
 .q-opt .icon-btn{width:40px;height:40px}
 .bank{display:flex;flex-direction:column;gap:6px}
 .bank-q{min-height:44px;padding:8px 12px;border:1px solid var(--border);border-radius:12px;background:var(--tint);font-size:14px;text-align:left}
+/* 얼굴 맞추기 */
+.crop-box{position:relative;flex:none;align-self:center;overflow:hidden;border-radius:48% 48% 38% 38%;background:#EFEDE8;box-shadow:0 0 0 3px var(--strong);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.crop-box img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;pointer-events:none;-webkit-user-drag:none}
